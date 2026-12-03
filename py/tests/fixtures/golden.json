@@ -1,0 +1,39 @@
+{
+  "tax_case": {
+    "as_of": "2026-12-02",
+    "tax_codes": [
+      { "id": "t10", "rate": "0.1000", "is_inclusive": false }
+    ],
+    "lines": [
+      { "qty": "3", "unit_price": "10.05", "tax_code_id": "t10" },
+      { "qty": "3", "unit_price": "10.05", "tax_code_id": "t10" }
+    ],
+    "expected": {
+      "subtotal": "60.30",
+      "tax_total": "6.03",
+      "total_amount": "66.33"
+    }
+  },
+  "reconcile_case": {
+    "as_of": "2026-12-02",
+    "date_window_days": 3,
+    "statement_lines": [
+      { "id": "s1", "txn_date": "2026-12-01", "reference": "PAY-00100", "amount": "500.00" },
+      { "id": "s2", "txn_date": "2026-12-02", "reference": "WIRE-99", "amount": "250.00" },
+      { "id": "s3", "txn_date": "2026-12-02", "reference": "UNKNOWN", "amount": "99.00" }
+    ],
+    "payments": [
+      { "id": "p1", "payment_date": "2026-12-01", "reference": "PAY-00100", "amount": "500.00" },
+      { "id": "p2", "payment_date": "2026-12-01", "reference": "CHK-12", "amount": "250.00" }
+    ]
+  },
+  "trial_balance_case": {
+    "as_of": "2026-12-02",
+    "accounts": [
+      { "code": "1010", "name": "Cash", "account_type": "ASSET", "debit": "1000.00", "credit": "200.00" },
+      { "code": "3030", "name": "Equity", "account_type": "EQUITY", "debit": "0.00", "credit": "800.00" }
+    ],
+    "ap_invoices": [],
+    "ar_invoices": []
+  }
+}
