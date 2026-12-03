@@ -143,7 +143,7 @@ def build_pdf():
     pdf.cell(
         0,
         6,
-        f"Generated: {datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M UTC')}  |  Synthetic Sandbox Data Only  |  Repository: enterprisex/",
+        f"Generated: {datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M UTC')}  |  GitHub: https://github.com/DeeppParmar/Enterprisex.git",
         align="L",
         new_x="LMARGIN",
         new_y="NEXT",
@@ -268,6 +268,12 @@ def build_pdf():
         pdf.set_font("Courier", "", 7.0)
         pdf.multi_cell(0, 3.6, safe_latin(", ".join(flist)), align="L")
         pdf.ln(1)
+
+    try:
+        git_log = subprocess.check_output(["git", "log", "--oneline", "-n", "15"], cwd=ROOT, text=True).strip()
+    except Exception:
+        git_log = "[git log unavailable]"
+    pdf.log_block("GitHub Repository (https://github.com/DeeppParmar/Enterprisex.git) -- Commit History", git_log)
 
     # === SECTION 4: CAPTURED EXECUTION LOGS ===
     pdf.add_page()
