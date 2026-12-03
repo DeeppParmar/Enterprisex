@@ -1,0 +1,37 @@
+{
+  "info": {
+    "name": "EnterpriseX ERP",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:4000/api/v1" },
+    { "key": "token", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "Login (Finance Officer)",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/auth/login",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": { "mode": "raw", "raw": "{\"email\":\"fin1@acme.local\",\"password\":\"DemoPass123!\"}" }
+      }
+    },
+    {
+      "name": "List Purchase Orders",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/purchase-orders",
+        "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }]
+      }
+    },
+    {
+      "name": "Trial Balance Report",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/reports/trial-balance",
+        "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }]
+      }
+    }
+  ]
+}

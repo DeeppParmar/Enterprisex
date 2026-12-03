@@ -1,0 +1,74 @@
+openapi: 3.0.3
+info:
+  title: EnterpriseX ERP API
+  version: 1.0.0
+  description: Multi-tenant modular ERP API (Finance, Procurement, Inventory, Sales). Errors always return {error:{code,message,requestId}}. Updates require If-Match (428/409). Ledger posts require Idempotency-Key.
+servers:
+  - url: http://localhost:4000/api/v1
+paths:
+  /auth/login:
+    post:
+      summary: Authenticate with email and password
+      responses:
+        "200": { description: Access token + refresh cookie }
+        "401": { description: Invalid credentials }
+  /auth/refresh:
+    post:
+      summary: Rotate refresh cookie and issue new access token (requires X-Requested-With)
+      responses:
+        "200": { description: New access token }
+  /purchase-orders:
+    get:
+      summary: List scoped purchase orders (keyset pagination)
+      responses:
+        "200": { description: Paginated PO list }
+    post:
+      summary: Create draft purchase order
+      responses:
+        "201": { description: Created PO }
+  /purchase-orders/{id}/submit:
+    post:
+      summary: Submit PO to approval ladder (DRAFT -> PENDING_APPROVAL)
+      responses:
+        "200": { description: Approval request created }
+  /goods-receipts/{id}/post:
+    post:
+      summary: Post goods receipt (stock + weighted-avg cost + GL journal in one tx)
+      parameters:
+        - in: header
+          name: Idempotency-Key
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: Posted receipt and journal }
+  /invoices/vendor:
+    post:
+      summary: Create vendor invoice with 3-way match (2% price tolerance)
+      responses:
+        "201": { description: Created invoice }
+        "409": { description: Duplicate vendor invoice number }
+  /invoices/vendor/{id}/post:
+    post:
+      summary: Post vendor invoice to AP and GR/IR
+      responses:
+        "200": { description: Posted invoice }
+  /payments/{id}/post:
+    post:
+      summary: Post payment with row-locked invoice allocation
+      responses:
+        "200": { description: Posted payment }
+  /journals/{id}/reverse:
+    post:
+      summary: Reverse a posted journal entry with mirror lines
+      responses:
+        "201": { description: Reversal journal created }
+  /reports/{kind}:
+    get:
+      summary: Deterministic financial & valuation reports (json or csv with sha256 footer)
+      responses:
+        "200": { description: Report output }
+  /workflows/p2p:
+    post:
+      summary: Start cross-module P2P saga with compensation support
+      responses:
+        "201": { description: Workflow instance state }
