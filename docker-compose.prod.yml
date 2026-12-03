@@ -1,0 +1,173 @@
+networks:
+  internal:
+    driver: bridge
+  edge:
+    driver: bridge
+
+volumes:
+  pg_data:
+  redis_data:
+  caddy_data:
+  caddy_config:
+
+secrets:
+  pg_owner_password:
+    file: ./secrets/pg_owner_password.txt
+  pg_app_password:
+    file: ./secrets/pg_app_password.txt
+  jwt_access_secret:
+    file: ./secrets/jwt_access_secret.txt
+  jwt_refresh_secret:
+    file: ./secrets/jwt_refresh_secret.txt
+  encryption_key:
+    file: ./secrets/encryption_key.txt
+  finance_service_token:
+    file: ./secrets/finance_service_token.txt
+  webhook_secret:
+    file: ./secrets/webhook_secret.txt
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    logging: *default-logging
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-enterprisex}
+      POSTGRES_USER: ${POSTGRES_USER:-enterprisex_owner}
+      POSTGRES_PASSWORD_FILE: /run/secrets/pg_owner_password
+    secrets: [pg_owner_password, pg_app_password]
+    volumes: [pg_data:/var/lib/postgresql/data]
+    networks: [internal]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-enterprisex_owner} -d ${POSTGRES_DB:-enterprisex}"]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    logging: *default-logging
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes: [redis_data:/data]
+    networks: [internal]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  finance:
+    build: { context: ./py, dockerfile: Dockerfile }
+    restart: unless-stopped
+    logging: *default-logging
+    environment:
+      APP_ENV: production
+      FINANCE_SERVICE_TOKEN_FILE: /run/secrets/finance_service_token
+    secrets: [finance_service_token]
+    networks: [internal]
+
+  api:
+    build: { context: ./api, dockerfile: Dockerfile }
+    restart: unless-stopped
+    logging: *default-logging
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+    environment:
+      NODE_ENV: production
+      APP_ENV: production
+      PORT: "4000"
+      PG_HOST: postgres
+      POSTGRES_DB: ${POSTGRES_DB:-enterprisex}
+      POSTGRES_USER: ${POSTGRES_USER:-enterprisex_owner}
+      POSTGRES_PASSWORD_FILE: /run/secrets/pg_owner_password
+      APP_DB_USER: ${APP_DB_USER:-enterprisex_app}
+      APP_DB_PASSWORD_FILE: /run/secrets/pg_app_password
+      REDIS_URL: redis://redis:6379
+      FINANCE_SERVICE_URL: http://finance:8000
+      WEB_ORIGIN: https://app.${DOMAIN:-enterprisex.example.com}
+      JWT_ACCESS_SECRET_FILE: /run/secrets/jwt_access_secret
+      JWT_REFRESH_SECRET_FILE: /run/secrets/jwt_refresh_secret
+      ENCRYPTION_KEY_FILE: /run/secrets/encryption_key
+      FINANCE_SERVICE_TOKEN_FILE: /run/secrets/finance_service_token
+      WEBHOOK_SECRET_FILE: /run/secrets/webhook_secret
+      ALLOW_FAILURE_INJECTION: "false"
+    secrets:
+      - pg_owner_password
+      - pg_app_password
+      - jwt_access_secret
+      - jwt_refresh_secret
+      - encryption_key
+      - finance_service_token
+      - webhook_secret
+    networks: [internal, edge]
+
+  worker:
+    build: { context: ./api, dockerfile: Dockerfile }
+    command: ["node", "dist/worker.js"]
+    restart: unless-stopped
+    logging: *default-logging
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+    environment:
+      NODE_ENV: production
+      APP_ENV: production
+      PG_HOST: postgres
+      POSTGRES_DB: ${POSTGRES_DB:-enterprisex}
+      APP_DB_USER: ${APP_DB_USER:-enterprisex_app}
+      APP_DB_PASSWORD_FILE: /run/secrets/pg_app_password
+      REDIS_URL: redis://redis:6379
+      FINANCE_SERVICE_URL: http://finance:8000
+      ENCRYPTION_KEY_FILE: /run/secrets/encryption_key
+      FINANCE_SERVICE_TOKEN_FILE: /run/secrets/finance_service_token
+      WEBHOOK_SECRET_FILE: /run/secrets/webhook_secret
+      ALLOW_FAILURE_INJECTION: "false"
+    secrets: [pg_app_password, encryption_key, finance_service_token, webhook_secret]
+    networks: [internal]
+
+  web:
+    build:
+      context: ./web
+      dockerfile: Dockerfile
+      args:
+        NEXT_PUBLIC_API_URL: https://api.${DOMAIN:-enterprisex.example.com}
+    restart: unless-stopped
+    logging: *default-logging
+    environment:
+      NODE_ENV: production
+      PORT: "3000"
+    networks: [edge]
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    logging: *default-logging
+    ports: ["80:80", "443:443"]
+    volumes:
+      - ./infra/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    networks: [edge]
+
+  prometheus:
+    image: prom/prometheus:v2.55.1
+    restart: unless-stopped
+    volumes:
+      - ./infra/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./infra/alerts.yml:/etc/prometheus/alerts.yml:ro
+    networks: [internal, edge]
+
+  grafana:
+    image: grafana/grafana:11.4.0
+    restart: unless-stopped
+    volumes:
+      - ./infra/grafana/dashboard.json:/var/lib/grafana/dashboards/enterprisex.json:ro
+    networks: [internal]

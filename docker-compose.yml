@@ -1,0 +1,252 @@
+networks:
+  internal:
+    driver: bridge
+  edge:
+    driver: bridge
+
+volumes:
+  pg_data:
+  redis_data:
+
+secrets:
+  pg_owner_password:
+    file: ./secrets/pg_owner_password.txt
+  pg_app_password:
+    file: ./secrets/pg_app_password.txt
+  jwt_access_secret:
+    file: ./secrets/jwt_access_secret.txt
+  jwt_refresh_secret:
+    file: ./secrets/jwt_refresh_secret.txt
+  encryption_key:
+    file: ./secrets/encryption_key.txt
+  finance_service_token:
+    file: ./secrets/finance_service_token.txt
+  webhook_secret:
+    file: ./secrets/webhook_secret.txt
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-enterprisex}
+      POSTGRES_USER: ${POSTGRES_USER:-enterprisex_owner}
+      POSTGRES_PASSWORD_FILE: /run/secrets/pg_owner_password
+    secrets:
+      - pg_owner_password
+      - pg_app_password
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+    networks:
+      - internal
+    ports:
+      - "127.0.0.1:5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-enterprisex_owner} -d ${POSTGRES_DB:-enterprisex}"]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+    deploy:
+      resources:
+        limits:
+          memory: 512m
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis_data:/data
+    networks:
+      - internal
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    deploy:
+      resources:
+        limits:
+          memory: 256m
+
+  mailpit:
+    image: axllent/mailpit:v1.21
+    restart: unless-stopped
+    networks:
+      - internal
+      - edge
+    ports:
+      - "127.0.0.1:8025:8025"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:8025/api/v1/info"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    deploy:
+      resources:
+        limits:
+          memory: 128m
+
+  finance:
+    build:
+      context: ./py
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    environment:
+      APP_ENV: ${APP_ENV:-local}
+      FINANCE_SERVICE_TOKEN_FILE: /run/secrets/finance_service_token
+    secrets:
+      - finance_service_token
+    networks:
+      - internal
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/ready', timeout=2)"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    deploy:
+      resources:
+        limits:
+          memory: 256m
+
+  api:
+    build:
+      context: ./api
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      finance:
+        condition: service_healthy
+      mailpit:
+        condition: service_healthy
+    environment:
+      NODE_ENV: ${NODE_ENV:-development}
+      APP_ENV: ${APP_ENV:-local}
+      PORT: "4000"
+      POSTGRES_DB: ${POSTGRES_DB:-enterprisex}
+      POSTGRES_USER: ${POSTGRES_USER:-enterprisex_owner}
+      POSTGRES_PASSWORD_FILE: /run/secrets/pg_owner_password
+      APP_DB_USER: ${APP_DB_USER:-enterprisex_app}
+      APP_DB_PASSWORD_FILE: /run/secrets/pg_app_password
+      PG_HOST: postgres
+      PG_PORT: "5432"
+      REDIS_URL: redis://redis:6379
+      SMTP_HOST: mailpit
+      SMTP_PORT: "1025"
+      SMTP_FROM: ${SMTP_FROM:-noreply@enterprisex.local}
+      FINANCE_SERVICE_URL: http://finance:8000
+      WEB_ORIGIN: ${WEB_ORIGIN:-http://localhost:3000}
+      JWT_ACCESS_SECRET_FILE: /run/secrets/jwt_access_secret
+      JWT_REFRESH_SECRET_FILE: /run/secrets/jwt_refresh_secret
+      ENCRYPTION_KEY_FILE: /run/secrets/encryption_key
+      FINANCE_SERVICE_TOKEN_FILE: /run/secrets/finance_service_token
+      WEBHOOK_SECRET_FILE: /run/secrets/webhook_secret
+      ALLOW_FAILURE_INJECTION: ${ALLOW_FAILURE_INJECTION:-true}
+    secrets:
+      - pg_owner_password
+      - pg_app_password
+      - jwt_access_secret
+      - jwt_refresh_secret
+      - encryption_key
+      - finance_service_token
+      - webhook_secret
+    volumes:
+      - ./db:/app/db:ro
+      - ./evidence:/app/evidence
+    networks:
+      - internal
+      - edge
+    ports:
+      - "127.0.0.1:4000:4000"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4000/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+    deploy:
+      resources:
+        limits:
+          memory: 512m
+
+  worker:
+    build:
+      context: ./api
+      dockerfile: Dockerfile
+    command: ["node", "dist/worker.js"]
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      finance:
+        condition: service_healthy
+      mailpit:
+        condition: service_healthy
+    environment:
+      NODE_ENV: ${NODE_ENV:-development}
+      APP_ENV: ${APP_ENV:-local}
+      APP_DB_USER: ${APP_DB_USER:-enterprisex_app}
+      APP_DB_PASSWORD_FILE: /run/secrets/pg_app_password
+      PG_HOST: postgres
+      PG_PORT: "5432"
+      POSTGRES_DB: ${POSTGRES_DB:-enterprisex}
+      REDIS_URL: redis://redis:6379
+      SMTP_HOST: mailpit
+      SMTP_PORT: "1025"
+      SMTP_FROM: ${SMTP_FROM:-noreply@enterprisex.local}
+      FINANCE_SERVICE_URL: http://finance:8000
+      ENCRYPTION_KEY_FILE: /run/secrets/encryption_key
+      FINANCE_SERVICE_TOKEN_FILE: /run/secrets/finance_service_token
+      WEBHOOK_SECRET_FILE: /run/secrets/webhook_secret
+      ALLOW_FAILURE_INJECTION: ${ALLOW_FAILURE_INJECTION:-true}
+    secrets:
+      - pg_app_password
+      - encryption_key
+      - finance_service_token
+      - webhook_secret
+    networks:
+      - internal
+    healthcheck:
+      test: ["CMD", "node", "-e", "process.exit(0)"]
+      interval: 15s
+      timeout: 3s
+      retries: 3
+    deploy:
+      resources:
+        limits:
+          memory: 384m
+
+  web:
+    build:
+      context: ./web
+      dockerfile: Dockerfile
+      args:
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:4000}
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      PORT: "3000"
+      NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:4000}
+      INTERNAL_API_URL: http://api:4000
+    networks:
+      - internal
+      - edge
+    ports:
+      - "127.0.0.1:3000:3000"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+    deploy:
+      resources:
+        limits:
+          memory: 512m
