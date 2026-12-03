@@ -39,7 +39,9 @@ export default function LoginPage() {
       if (err instanceof ApiError) {
         setError({ msg: err.payload.message, rid: err.payload.requestId });
       } else {
-        setError({ msg: 'Unable to sign in. Check your credentials.' });
+        setError({
+          msg: 'Cannot reach the API server. Locally, start services with run.bat. On Vercel, set NEXT_PUBLIC_API_URL to your hosted API URL.',
+        });
       }
     } finally {
       setSubmitting(false);
