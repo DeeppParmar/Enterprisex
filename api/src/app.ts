@@ -30,10 +30,11 @@ export function createApp() {
   app.set('trust proxy', 1);
   app.use(helmet());
 
-  // CORS
+  // CORS (supports comma-separated WEB_ORIGIN for Vercel + local)
+  const allowedOrigins = env.webOrigin.split(',').map((s) => s.trim()).filter(Boolean);
   app.use((req, res, next) => {
     const origin = req.headers.origin;
-    if (origin && (origin === env.webOrigin || env.appEnv === 'local')) {
+    if (origin && (allowedOrigins.includes(origin) || env.appEnv === 'local')) {
       res.setHeader('Access-Control-Allow-Origin', origin);
       res.setHeader('Access-Control-Allow-Credentials', 'true');
       res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, Idempotency-Key, If-Match, X-Requested-With, X-Request-Id');
