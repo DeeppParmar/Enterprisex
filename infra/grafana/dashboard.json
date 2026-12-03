@@ -1,0 +1,19 @@
+{
+  "title": "EnterpriseX Operations",
+  "uid": "enterprisex-ops",
+  "schemaVersion": 39,
+  "panels": [
+    {
+      "id": 1,
+      "title": "API Request Rate",
+      "type": "timeseries",
+      "targets": [{ "expr": "sum(rate(enterprisex_http_requests_total[1m])) by (status)" }]
+    },
+    {
+      "id": 2,
+      "title": "API p95 Latency (s)",
+      "type": "timeseries",
+      "targets": [{ "expr": "histogram_quantile(0.95, sum(rate(enterprisex_http_request_duration_seconds_bucket[5m])) by (le))" }]
+    }
+  ]
+}

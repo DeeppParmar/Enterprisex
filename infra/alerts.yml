@@ -1,0 +1,13 @@
+groups:
+  - name: enterprisex-alerts
+    rules:
+      - alert: High5xxRate
+        expr: sum(rate(enterprisex_http_requests_total{status=~"5.."}[5m])) > 0.05
+        for: 2m
+        labels: { severity: critical }
+        annotations: { summary: "API 5xx error rate elevated" }
+      - alert: ApiDown
+        expr: up{job="enterprisex-api"} == 0
+        for: 1m
+        labels: { severity: critical }
+        annotations: { summary: "EnterpriseX API unreachable" }

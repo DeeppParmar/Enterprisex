@@ -1,0 +1,6 @@
+/db/migrations/ @enterprisex-maintainers
+/api/src/security/ @enterprisex-maintainers
+/api/src/modules/ledger/ @enterprisex-maintainers
+/api/src/modules/inventory/ @enterprisex-maintainers
+/api/src/modules/approvals/ @enterprisex-maintainers
+/py/ @enterprisex-maintainers

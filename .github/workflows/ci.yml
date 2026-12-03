@@ -1,0 +1,93 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  api-and-migrations:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: enterprisex
+          POSTGRES_USER: enterprisex_owner
+          POSTGRES_PASSWORD: ci_owner_password
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd="pg_isready -U enterprisex_owner -d enterprisex"
+          --health-interval=5s --health-timeout=5s --health-retries=10
+      redis:
+        image: redis:7-alpine
+        ports: ["6379:6379"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: "22" }
+      - name: Verify migration CHECKSUMS
+        run: sha256sum -c db/migrations/CHECKSUMS
+      - name: Install & typecheck API
+        working-directory: api
+        run: npm ci && npm run typecheck && npm run build
+      - name: Run migrations & seed
+        working-directory: api
+        env:
+          PG_HOST: localhost
+          POSTGRES_DB: enterprisex
+          POSTGRES_USER: enterprisex_owner
+          POSTGRES_PASSWORD: ci_owner_password
+          APP_DB_USER: enterprisex_app
+          APP_DB_PASSWORD: ci_app_password
+        run: node dist/db/migrate.js && node dist/db/seed.js
+      - name: Run API tests & capstone
+        working-directory: api
+        env:
+          PG_HOST: localhost
+          POSTGRES_DB: enterprisex
+          POSTGRES_USER: enterprisex_owner
+          POSTGRES_PASSWORD: ci_owner_password
+          APP_DB_USER: enterprisex_app
+          APP_DB_PASSWORD: ci_app_password
+          ALLOW_FAILURE_INJECTION: "true"
+        run: npm test && node dist/scripts/capstone.js
+      - name: npm audit
+        working-directory: api
+        run: npm audit --audit-level=high || true
+
+  finance-py:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - working-directory: py
+        run: |
+          pip install fastapi uvicorn pydantic httpx pytest pytest-cov ruff pip-audit
+          ruff check app tests
+          pytest --cov=app
+          pip-audit || true
+
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: "22" }
+      - working-directory: web
+        run: npm ci && npm run typecheck && npm run build
+
+  security-scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - uses: aquasecurity/trivy-action@0.28.0
+        with:
+          scan-type: fs
+          scan-ref: .
+          severity: CRITICAL,HIGH
+          exit-code: "0"
