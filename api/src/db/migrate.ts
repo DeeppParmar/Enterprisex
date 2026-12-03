@@ -33,7 +33,7 @@ export async function runMigrations(): Promise<void> {
 
     const files = fs.readdirSync(dir).filter((f) => f.endsWith('.sql')).sort();
     for (const file of files) {
-      const sql = fs.readFileSync(path.join(dir, file), 'utf8');
+      const sql = fs.readFileSync(path.join(dir, file), 'utf8').replace(/\r\n/g, '\n');
       const sha256 = crypto.createHash('sha256').update(sql).digest('hex');
       const existing = await client.query<{ sha256: string }>(
         `SELECT sha256 FROM schema_migrations WHERE filename = $1`,
