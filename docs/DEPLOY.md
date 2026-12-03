@@ -12,8 +12,6 @@
 6. Schedule `backup.bat` / `scripts/backup.ps1` daily and verify monthly with `restore.bat`.
 
 ## Vercel Frontend Deployment (`web/`)
-1. In Vercel, click **Add New → Project** and import `https://github.com/DeeppParmar/Enterprisex.git`.
-2. Set **Root Directory** to `web`.
-3. Add Environment Variable:
-   - `NEXT_PUBLIC_API_URL` = `https://api.<your-domain>` (your deployed Express API URL)
-4. Deploy. On the API (`api`), set `WEB_ORIGIN=https://<your-vercel-project>.vercel.app`.
+1. In Vercel, click **Add New → Project** and import `https://github.com/DeeppParmar/Enterprisex.git` (root `vercel.json` automatically builds `web/`).
+2. Optional Environment Variable: `NEXT_PUBLIC_API_URL` = your live API URL (if connecting to a hosted API).
+3. Click **Deploy**. On the API (`api`), set `WEB_ORIGIN=https://<your-vercel-project>.vercel.app`.
